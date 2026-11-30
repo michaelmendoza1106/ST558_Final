@@ -39,12 +39,53 @@ bankdata <- readRDS("combined.bankdata.rds") |>
 ## 
 
 ```{r}
+# Set Seed
+set.seed(123)
+
 #Split Data using Tidyverse into 70/30 split
 banksplit <- initial_split(
   bankdata,
-  prop = 0.7
+  prop = 0.7,
+  strata = month
 )
 
 banktrain <- training(banksplit)
 banktest <- testing(banksplit)
+
+# Set Seed
+set.seed(123)
+
+#create 5 fold
+bankfolds <- vfold_cv(
+  banktrain,
+  v = 5,
+  strata = month
+)
+ 
+# Main Effects
+rec1 <- recipe(balance ~ age + education + marital, data = banktrain) |>
+  step_normalize(all_numeric_predictors()) |>
+  step_dummy(all_nominal_predictors())
+
+# Set up Linear Regression Model
+lm_spec <- linear_reg() |>
+  set_engine("lm")
+
+# Create Workflows
+wf1 <- workflow() |>
+  add_recipe(rec1) |>
+  add_model(lm_spec)
+
+
+# Fit using 5-fold Cross-Validation
+set.seed(123)
+
+res1 <- fit_resamples(
+  wf1,
+  resamples = bankfolds,
+  metrics = metric_set(rmse, mae)
+)
+
+# Compare Cross-Validation Results
+collect_metrics(res1)
 ```
