@@ -1,0 +1,50 @@
+---
+title: "Final Project"
+author: "Michael Mendoza"
+format: html
+editor: visual
+---
+
+## 
+
+```{r}
+#libraries
+library(tidyverse)
+library(tidymodels)
+library(lubridate)
+library(rpart)
+library(rpart.plot)
+library(baguette)
+library(ranger)
+library(ggplot2)
+library(tidymodels)
+
+#set seed
+set.seed(123)
+
+#Call combined data
+bankdata <- readRDS("combined.bankdata.rds") |>
+            mutate(job = as.factor(job),
+                   marital = as.factor(marital),
+                   education = as.factor(education),
+                   default = as.factor(default),
+                   housing = as.factor(housing),
+                   loan = as.factor(loan),
+                   contact = as.factor(contact),
+                   month = as.factor(month),
+                   poutcome = as.factor(poutcome),
+                   y = as.factor(y))
+```
+
+## 
+
+```{r}
+#Split Data using Tidyverse into 70/30 split
+banksplit <- initial_split(
+  bankdata,
+  prop = 0.7
+)
+
+banktrain <- training(banksplit)
+banktest <- testing(banksplit)
+```
