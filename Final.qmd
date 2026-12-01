@@ -67,6 +67,14 @@ rec1 <- recipe(balance ~ age + education + marital, data = banktrain) |>
   step_normalize(all_numeric_predictors()) |>
   step_dummy(all_nominal_predictors())
 
+# Interaction Effects
+rec2 <- rec1 |>
+  step_interact(
+    terms = ~ age:starts_with("education") +
+      age:starts_with("marital") +
+      starts_with("education"):starts_with("marital")
+  )
+
 # Set up Linear Regression Model
 lm_spec <- linear_reg() |>
   set_engine("lm")
@@ -74,6 +82,10 @@ lm_spec <- linear_reg() |>
 # Create Workflows
 wf1 <- workflow() |>
   add_recipe(rec1) |>
+  add_model(lm_spec)
+
+wf2 <- workflow() |>
+  add_recipe(rec2) |>
   add_model(lm_spec)
 
 
@@ -85,7 +97,13 @@ res1 <- fit_resamples(
   resamples = bankfolds,
   metrics = metric_set(rmse, mae)
 )
+res2 <- fit_resamples(
+  wf2,
+  resamples = bankfolds,
+  metrics = metric_set(rmse, mae)
+)
 
 # Compare Cross-Validation Results
 collect_metrics(res1)
+collect_metrics(res2)
 ```
