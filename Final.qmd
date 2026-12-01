@@ -69,11 +69,16 @@ rec1 <- recipe(balance ~ age + education + marital, data = banktrain) |>
 
 # Interaction Effects
 rec2 <- rec1 |>
-  step_interact(
-    terms = ~ age:starts_with("education") +
-      age:starts_with("marital") +
-      starts_with("education"):starts_with("marital")
-  )
+  step_interact(terms = ~ (all_predictors())^2)
+
+# Main Effects
+rec3 <- recipe(balance ~ age + education + marital + housing + loan + default, data = banktrain) |>
+  step_normalize(all_numeric_predictors()) |>
+  step_dummy(all_nominal_predictors())
+
+# Interaction Effects
+rec4 <- rec3 |>
+  step_interact(terms = ~ (all_predictors())^2)
 
 # Set up Linear Regression Model
 lm_spec <- linear_reg() |>
@@ -88,6 +93,13 @@ wf2 <- workflow() |>
   add_recipe(rec2) |>
   add_model(lm_spec)
 
+wf3 <- workflow() |>
+  add_recipe(rec3) |>
+  add_model(lm_spec)
+
+wf4 <- workflow() |>
+  add_recipe(rec4) |>
+  add_model(lm_spec)
 
 # Fit using 5-fold Cross-Validation
 set.seed(123)
@@ -97,8 +109,21 @@ res1 <- fit_resamples(
   resamples = bankfolds,
   metrics = metric_set(rmse, mae)
 )
+
 res2 <- fit_resamples(
   wf2,
+  resamples = bankfolds,
+  metrics = metric_set(rmse, mae)
+)
+
+res3 <- fit_resamples(
+  wf3,
+  resamples = bankfolds,
+  metrics = metric_set(rmse, mae)
+)
+
+res4 <- fit_resamples(
+  wf4,
   resamples = bankfolds,
   metrics = metric_set(rmse, mae)
 )
@@ -106,4 +131,67 @@ res2 <- fit_resamples(
 # Compare Cross-Validation Results
 collect_metrics(res1)
 collect_metrics(res2)
+collect_metrics(res3)
+collect_metrics(res4)
+
+# Combined RMSE comparison
+mlr_results <- bind_rows(
+  collect_metrics(res1) |> mutate(model = "Model 1"),
+  collect_metrics(res2) |> mutate(model = "Model 2"),
+  collect_metrics(res3) |> mutate(model = "Model 3"),
+  collect_metrics(res4) |> mutate(model = "Model 4")
+)
+
+mlr_results |>
+  filter(.metric == "rmse") |>
+  arrange(mean)
+```
+
+## 
+
+```{r}
+
+# Select the MLR model with the lowest CV RMSE
+best_mlr_name <- mlr_results |>
+  filter(.metric == "rmse") |>
+  slice_min(mean, n = 1) |>
+  pull(model)
+
+mlr_workflows <- list(
+  "Model 1" = wf1,
+  "Model 2" = wf2,
+  "Model 3" = wf3,
+  "Model 4" = wf4
+)
+
+best_mlr_wf <- mlr_workflows[[best_mlr_name]]
+
+# View full regression summary
+final_mlr <- last_fit(
+  best_mlr_wf,
+  split = banksplit,
+  metrics = metric_set(rmse, mae)
+)
+
+# Display test metrics
+collect_metrics(final_mlr)
+
+# Display coefficient table
+final_mlr_wf <- extract_workflow(final_mlr)
+
+final_mlr_wf |>
+  extract_fit_parsnip() |>
+  tidy()
+
+# Display regression summary
+final_mlr_wf |>
+  extract_fit_parsnip() |>
+  pluck("fit") |>
+  summary()
+```
+
+## 
+
+```{r}
+
 ```
