@@ -193,5 +193,63 @@ final_mlr_wf |>
 ## 
 
 ```{r}
+# Regression Tree
+tree_spec <- decision_tree(
+  cost_complexity = tune(),
+  tree_depth = tune(),
+  min_n = tune()
+) |>
+  set_engine("rpart") |>
+  set_mode("regression")
 
+# Create workflow using Recipe which outpreformed Recipe 1 and we do not want to look at interactions
+tree_wf <- workflow() |>
+  add_recipe(rec3) |>
+  add_model(tree_spec)
+
+# Create tuning grid
+tree_grid <- grid_regular(
+  cost_complexity(),
+  tree_depth(),
+  min_n(),
+  levels = 3
+)
+
+# Tune using 5-fold cross-validation
+set.seed(123)
+
+tree_tune <- tune_grid(
+  tree_wf,
+  resamples = bankfolds,
+  grid = tree_grid,
+  metrics = metric_set(rmse, mae)
+)
+
+# View tuning results
+collect_metrics(tree_tune)
+
+# Select best tree based on RMSE
+best_tree <- select_best(
+  tree_tune,
+  metric = "rmse"
+)
+
+best_tree
+
+# Finalize workflow with best parameters
+final_tree_wf <- finalize_workflow(
+  tree_wf,
+  best_tree
+)
+
+# Fit final tree on entire training set
+final_tree_fit <- fit(
+  final_tree_wf,
+  data = banktrain
+)
+
+# Plot final regression tree
+final_tree_fit |>
+  extract_fit_engine() |>
+  rpart.plot()
 ```
