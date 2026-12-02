@@ -1,0 +1,370 @@
+---
+title: "Final Project"
+author: "Michael Mendoza"
+format: html
+editor: visual
+---
+
+## 
+
+```{r}
+#libraries
+library(tidyverse)
+library(tidymodels)
+library(lubridate)
+library(rpart)
+library(rpart.plot)
+library(baguette)
+library(ranger)
+library(ggplot2)
+library(tidymodels)
+
+#set seed
+set.seed(123)
+
+#Call combined data
+bankdata <- readRDS("combined.bankdata.rds") |>
+            mutate(job = as.factor(job),
+                   marital = as.factor(marital),
+                   education = as.factor(education),
+                   default = as.factor(default),
+                   housing = as.factor(housing),
+                   loan = as.factor(loan),
+                   contact = as.factor(contact),
+                   month = as.factor(month),
+                   poutcome = as.factor(poutcome),
+                   y = as.factor(y))
+```
+
+## 
+
+```{r}
+# Set Seed
+set.seed(123)
+
+#Split Data using Tidyverse into 70/30 split
+banksplit <- initial_split(
+  bankdata,
+  prop = 0.7,
+  strata = month
+)
+
+banktrain <- training(banksplit)
+banktest <- testing(banksplit)
+
+# Set Seed
+set.seed(123)
+
+#create 5 fold
+bankfolds <- vfold_cv(
+  banktrain,
+  v = 5,
+  strata = month
+)
+ 
+# Main Effects
+rec1 <- recipe(balance ~ age + education + marital, data = banktrain) |>
+  step_normalize(all_numeric_predictors()) |>
+  step_dummy(all_nominal_predictors())
+
+# Interaction Effects
+rec2 <- rec1 |>
+  step_interact(terms = ~ (all_predictors())^2)
+
+# Main Effects
+rec3 <- recipe(balance ~ age + education + marital + housing + loan + default, data = banktrain) |>
+  step_normalize(all_numeric_predictors()) |>
+  step_dummy(all_nominal_predictors())
+
+# Interaction Effects
+rec4 <- rec3 |>
+  step_interact(terms = ~ (all_predictors())^2)
+
+# Set up Linear Regression Model
+lm_spec <- linear_reg() |>
+  set_engine("lm")
+
+# Create Workflows
+wf1 <- workflow() |>
+  add_recipe(rec1) |>
+  add_model(lm_spec)
+
+wf2 <- workflow() |>
+  add_recipe(rec2) |>
+  add_model(lm_spec)
+
+wf3 <- workflow() |>
+  add_recipe(rec3) |>
+  add_model(lm_spec)
+
+wf4 <- workflow() |>
+  add_recipe(rec4) |>
+  add_model(lm_spec)
+
+# Fit using 5-fold Cross-Validation
+set.seed(123)
+
+res1 <- fit_resamples(
+  wf1,
+  resamples = bankfolds,
+  metrics = metric_set(rmse, mae)
+)
+
+res2 <- fit_resamples(
+  wf2,
+  resamples = bankfolds,
+  metrics = metric_set(rmse, mae)
+)
+
+res3 <- fit_resamples(
+  wf3,
+  resamples = bankfolds,
+  metrics = metric_set(rmse, mae)
+)
+
+res4 <- fit_resamples(
+  wf4,
+  resamples = bankfolds,
+  metrics = metric_set(rmse, mae)
+)
+
+# Compare Cross-Validation Results
+collect_metrics(res1)
+collect_metrics(res2)
+collect_metrics(res3)
+collect_metrics(res4)
+
+# Combined RMSE comparison
+mlr_results <- bind_rows(
+  collect_metrics(res1) |> mutate(model = "Model 1"),
+  collect_metrics(res2) |> mutate(model = "Model 2"),
+  collect_metrics(res3) |> mutate(model = "Model 3"),
+  collect_metrics(res4) |> mutate(model = "Model 4")
+)
+
+mlr_results |>
+  filter(.metric == "rmse") |>
+  arrange(mean)
+```
+
+## 
+
+```{r}
+
+# Select the MLR model with the lowest CV RMSE
+best_mlr_name <- mlr_results |>
+  filter(.metric == "rmse") |>
+  slice_min(mean, n = 1) |>
+  pull(model)
+
+mlr_workflows <- list(
+  "Model 1" = wf1,
+  "Model 2" = wf2,
+  "Model 3" = wf3,
+  "Model 4" = wf4
+)
+
+best_mlr_wf <- mlr_workflows[[best_mlr_name]]
+
+# View full regression summary
+final_mlr <- last_fit(
+  best_mlr_wf,
+  split = banksplit,
+  metrics = metric_set(rmse, mae)
+)
+
+# Display test metrics
+collect_metrics(final_mlr)
+
+# Display coefficient table
+final_mlr_wf <- extract_workflow(final_mlr)
+
+final_mlr_wf |>
+  extract_fit_parsnip() |>
+  tidy()
+
+# Display regression summary
+final_mlr_wf |>
+  extract_fit_parsnip() |>
+  pluck("fit") |>
+  summary()
+```
+
+## 
+
+```{r}
+# Regression Tree
+tree_spec <- decision_tree(
+  cost_complexity = tune(),
+  tree_depth = tune(),
+  min_n = tune()
+) |>
+  set_engine("rpart") |>
+  set_mode("regression")
+
+# Create workflow using Recipe which outpreformed Recipe 1 and we do not want to look at interactions
+tree_wf <- workflow() |>
+  add_recipe(rec3) |>
+  add_model(tree_spec)
+
+# Create tuning grid
+tree_grid <- grid_regular(
+  cost_complexity(),
+  tree_depth(),
+  min_n(),
+  levels = 3
+)
+
+# Tune using 5-fold cross-validation
+set.seed(123)
+
+tree_tune <- tune_grid(
+  tree_wf,
+  resamples = bankfolds,
+  grid = tree_grid,
+  metrics = metric_set(rmse, mae)
+)
+
+# View tuning results
+collect_metrics(tree_tune)
+
+# Select best tree based on RMSE
+best_tree <- select_best(
+  tree_tune,
+  metric = "rmse"
+)
+
+best_tree
+
+# Finalize workflow with best parameters
+final_tree_wf <- finalize_workflow(
+  tree_wf,
+  best_tree
+)
+
+# Fit final tree on entire training set
+final_tree_fit <- fit(
+  final_tree_wf,
+  data = banktrain
+)
+
+# Plot final regression tree
+final_tree_fit |>
+  extract_fit_engine() |>
+  rpart.plot()
+```
+
+## 
+
+```{r}
+rf_spec <- rand_forest(
+  mtry = tune(),
+  trees = tune(),
+  min_n = tune()
+) |>
+  set_engine("ranger", importance = "permutation") |>
+  set_mode("regression")
+
+# Create workflow using Recipe 1
+rf_wf <- workflow() |>
+  add_recipe(rec1) |>
+  add_model(rf_spec)
+
+# Create a smaller tuning grid
+rf_grid <- tidyr::crossing(
+  mtry = c(3L, 6L, 9L),
+  trees = c(100L, 300L),
+  min_n = c(2L, 10L)
+)
+
+# Tune using 10-fold cross validation
+set.seed(123)
+
+rf_tune <- tune_grid(
+  rf_wf,
+  resamples = bankfolds,
+  grid = rf_grid,
+  metrics = metric_set(rmse, mae)
+)
+
+# View tuning results
+collect_metrics(rf_tune)
+
+# Select best random forest based on RMSE
+best_rf <- select_best(
+  rf_tune,
+  metric = "rmse"
+)
+
+best_rf
+
+# Finalize workflow
+final_rf_wf <- finalize_workflow(
+  rf_wf,
+  best_rf
+)
+
+# Fit best random forest on training data
+final_rf_fit <- fit(
+  final_rf_wf,
+  data = banktrain
+)
+```
+
+## 
+
+```{r}
+# Get predictions
+mlr_preds <- collect_predictions(final_mlr)
+
+tree_preds <- augment(
+  final_tree_fit,
+  new_data = banktest
+)
+
+rf_preds <- augment(
+  final_rf_fit,
+  new_data = banktest
+)
+
+# Define evaluation metrics
+test_metrics <- metric_set(rmse, mae)
+
+# Calculate metrics for each model
+mlr_metrics <- test_metrics(
+  mlr_preds,
+  truth = balance,
+  estimate = .pred
+) |>
+  mutate(model = "MLR")
+
+tree_metrics <- test_metrics(
+  tree_preds,
+  truth = balance,
+  estimate = .pred
+) |>
+  mutate(model = "Regression Tree")
+
+rf_metrics <- test_metrics(
+  rf_preds,
+  truth = balance,
+  estimate = .pred
+) |>
+  mutate(model = "Random Forest")
+
+# Combine into one comparison table
+final_comparison <- bind_rows(
+  mlr_metrics,
+  tree_metrics,
+  rf_metrics
+)
+
+final_comparison |>
+  select(model, .metric, .estimate) |>
+  pivot_wider(
+    names_from = .metric,
+    values_from = .estimate
+  ) |>
+  arrange(rmse)
+```
+
