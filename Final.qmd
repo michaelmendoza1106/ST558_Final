@@ -253,3 +253,60 @@ final_tree_fit |>
   extract_fit_engine() |>
   rpart.plot()
 ```
+
+## 
+
+```{r}
+rf_spec <- rand_forest(
+  mtry = tune(),
+  trees = tune(),
+  min_n = tune()
+) |>
+  set_engine("ranger", importance = "permutation") |>
+  set_mode("regression")
+
+# Create workflow using Recipe 1
+rf_wf <- workflow() |>
+  add_recipe(rec1) |>
+  add_model(rf_spec)
+
+# Create a smaller tuning grid
+rf_grid <- tidyr::crossing(
+  mtry = c(3L, 6L, 9L),
+  trees = c(100L, 300L),
+  min_n = c(2L, 10L)
+)
+
+# Tune using 10-fold cross validation
+set.seed(123)
+
+rf_tune <- tune_grid(
+  rf_wf,
+  resamples = bankfolds,
+  grid = rf_grid,
+  metrics = metric_set(rmse, mae)
+)
+
+# View tuning results
+collect_metrics(rf_tune)
+
+# Select best random forest based on RMSE
+best_rf <- select_best(
+  rf_tune,
+  metric = "rmse"
+)
+
+best_rf
+
+# Finalize workflow
+final_rf_wf <- finalize_workflow(
+  rf_wf,
+  best_rf
+)
+
+# Fit best random forest on training data
+final_rf_fit <- fit(
+  final_rf_wf,
+  data = banktrain
+)
+```
