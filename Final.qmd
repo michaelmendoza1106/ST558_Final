@@ -310,3 +310,60 @@ final_rf_fit <- fit(
   data = banktrain
 )
 ```
+
+## 
+
+```{r}
+# Get predictions
+mlr_preds <- collect_predictions(final_mlr)
+
+tree_preds <- augment(
+  final_tree_fit,
+  new_data = banktest
+)
+
+rf_preds <- augment(
+  final_rf_fit,
+  new_data = banktest
+)
+
+# Define evaluation metrics
+test_metrics <- metric_set(rmse, mae)
+
+# Calculate metrics for each model
+mlr_metrics <- test_metrics(
+  mlr_preds,
+  truth = balance,
+  estimate = .pred
+) |>
+  mutate(model = "MLR")
+
+tree_metrics <- test_metrics(
+  tree_preds,
+  truth = balance,
+  estimate = .pred
+) |>
+  mutate(model = "Regression Tree")
+
+rf_metrics <- test_metrics(
+  rf_preds,
+  truth = balance,
+  estimate = .pred
+) |>
+  mutate(model = "Random Forest")
+
+# Combine into one comparison table
+final_comparison <- bind_rows(
+  mlr_metrics,
+  tree_metrics,
+  rf_metrics
+)
+
+final_comparison |>
+  select(model, .metric, .estimate) |>
+  pivot_wider(
+    names_from = .metric,
+    values_from = .estimate
+  ) |>
+  arrange(rmse)
+```
