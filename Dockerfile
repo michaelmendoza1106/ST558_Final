@@ -2,11 +2,7 @@
 FROM rstudio/plumber:latest
 
 # install the linux libraries needed for plumber
-RUN apt-get update -qq && apt-get install -y --no-install-recommends \
-    libcurl4-openssl-dev \
-    libssl-dev \
-    libxml2-dev \
-    && rm -rf /var/lib/apt/lists/*
+RUN apt-get update -qq && apt-get install -y libssl-dev libcurl4-gnutls-dev libpng-dev libpng-dev pandoc
     
     
 # install plumber, GGally
