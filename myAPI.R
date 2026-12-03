@@ -3,7 +3,6 @@ library(tidymodels)
 library(bundle)
 library(dplyr)
 
-#Load data and model
 bank_data <- readRDS("combined.bankdata.rds") |>
   mutate(across(c(job, marital, education), as.factor))
 
@@ -56,6 +55,25 @@ list(
 function() {
   list(
     name = "Michael Mendoza",
-    github_pages_url = "https://michaelmendoza1106.github.io/ST558_Final/Final.html"
+    github_pages_url = "https://michaelmendoza1106.github.io"
   )
 }
+
+# EXAMPLE CODE
+# library(plumber)
+# pr("plumber.R") %>% pr_run(port = 8000)
+
+# Example 1: Using all default values
+# httr::GET("http://127.0.0") %>% httr::content()
+
+# Example 2: Passing custom values for all four predictors
+# httr::GET(
+#   "http://127.0.0",
+#   query = list(age = 45, Job = "management", marital = "married", education = "tertiary")
+# ) %>% httr::content()
+
+# Example 3: Passing partial inputs 
+# httr::GET(
+#   "http://127.0.0",
+#   query = list(age = 29, Job = "technician")
+# ) %>% httr::content()
