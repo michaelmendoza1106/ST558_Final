@@ -15,7 +15,7 @@ get_mode <- function(x) {
 }
 
 default_age       <- round(mean(bank_data$age, na.rm = TRUE), 1)
-default_job       <- get_mode(bank_data$Job)
+default_job       <- get_mode(bank_data$job)
 default_marital   <- get_mode(bank_data$marital)
 default_education <- get_mode(bank_data$education)
 
@@ -24,19 +24,19 @@ default_education <- get_mode(bank_data$education)
 
 #* Predict customer account Balance
 #* @param age:numeric Customer age in years
-#* @param Job:character Customer job category
+#* @param job:character Customer job category
 #* @param marital:character Marital status
 #* @param education:character Education level
 #* @get /pred
 function(age = default_age,
-         Job = default_job,
+         job = default_job,
          marital = default_marital,
          education = default_education) {
   
   # Build a 1-row tibble
   new_obs <- tibble(
     age       = as.numeric(age),
-    Job       = factor(Job, levels = levels(bank_data$Job)),
+    job       = factor(job, levels = levels(bank_data$job)),
     marital   = factor(marital, levels = levels(bank_data$marital)),
     education = factor(education, levels = levels(bank_data$education))
   )
@@ -69,11 +69,11 @@ function() {
 # Example 2: Passing custom values for all four predictors
 # httr::GET(
 #   "http://127.0.0",
-#   query = list(age = 45, Job = "management", marital = "married", education = "tertiary")
+#   query = list(age = 45, job = "management", marital = "married", education = "tertiary")
 # ) %>% httr::content()
 
 # Example 3: Passing partial inputs 
 # httr::GET(
 #   "http://127.0.0",
-#   query = list(age = 29, Job = "technician")
+#   query = list(age = 29, job = "technician")
 # ) %>% httr::content()
