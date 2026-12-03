@@ -4,15 +4,16 @@ FROM rstudio/plumber:latest
 # install the linux libraries needed for plumber
 RUN apt-get update -qq && apt-get install -y libssl-dev libcurl4-gnutls-dev libpng-dev libpng-dev pandoc
     
-    
 # install plumber, GGally
 RUN R -e "install.packages(c('tidymodels', 'bundle', 'dplyr', 'ranger', 'rpart'))"
 
-# Copy API script, dataset, and bundled model into the container
-COPY myAPI.R myAPI.R
+# Install required R packages from CRAN
+RUN R -e "install.packages(c('tidymodels', 'bundle', 'dplyr', 'ranger', 'rpart'))"
+
+# Copy your API script, dataset, and bundled model into the container
+COPY plumber.R plumber.R
 COPY combined.bankdata.rds combined.bankdata.rds
 COPY final_balance_model.rds final_balance_model.rds
-
 # open port to traffic
 EXPOSE 8000
 
