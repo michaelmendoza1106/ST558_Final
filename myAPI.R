@@ -55,7 +55,7 @@ list(
 function() {
   list(
     name = "Michael Mendoza",
-    github_pages_url = "https://michaelmendoza1106.github.io"
+    github_pages_url = "https://github.com/michaelmendoza1106/ST558_Final"
   )
 }
 
