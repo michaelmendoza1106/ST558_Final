@@ -11,29 +11,14 @@ editor: visual
 #libraries
 library(tidyverse)
 library(tidymodels)
-library(lubridate)
-library(rpart)
-library(rpart.plot)
-library(baguette)
-library(ranger)
-library(ggplot2)
-library(tidymodels)
+library(bundle)
 
 #set seed
 set.seed(123)
 
 #Call combined data
-bankdata <- readRDS("combined.bankdata.rds") |>
-            mutate(job = as.factor(job),
-                   marital = as.factor(marital),
-                   education = as.factor(education),
-                   default = as.factor(default),
-                   housing = as.factor(housing),
-                   loan = as.factor(loan),
-                   contact = as.factor(contact),
-                   month = as.factor(month),
-                   poutcome = as.factor(poutcome),
-                   y = as.factor(y)) |>
+bank_data <- readRDS("combined.bankdata.rds") |>
+  mutate(across(c(job, marital, education), as.factor)) |>
                     select(-c(default, housing, loan, contact, day, month, 
                               duration, campaign, pdays, previous, poutcome, y))
 ```
@@ -42,7 +27,7 @@ bankdata <- readRDS("combined.bankdata.rds") |>
 
 The follwoing is an investigate analysis of various interactive platform to explore banking datasets. Users can dynamically subset data fields, filter across multi-variate continuous boundaries, and isolate key categorical factors such as marital status and education attainment. data was taken from the following URL link. both the test and train csv files were called, and merged together in order to create the output. Link: <https://www.kaggle.com/datasets/prakharrathi25/banking-dataset-marketing-targets>
 
-## Linear Modeling
+## Create Splits and Recipe
 
 ```{r}
 # Set Seed
@@ -53,10 +38,6 @@ data_split <- initial_split(bank_data, prop = 0.70)
 train_data <- training(data_split)
 test_data  <- testing(data_split)
 
-
-banktrain <- training(banksplit)
-banktest <- testing(banksplit)
-
 # Set Seed
 set.seed(123)
 
@@ -64,55 +45,108 @@ set.seed(123)
 cv_folds <- vfold_cv(train_data, v = 5)
  
 # Main Effects
-bal_recipe <- recipe(Balance ~ age + Job + marital + education, data = train_data) %>%
-  step_dummy(all_nominal_predictors()) %>%
-  step_zv(all_predictors()) %>%
-  step_normalize(all_numeric_predictors())
+bal_recipe <- recipe(balance ~ age + job + marital + education, data = train_data) 
+```
 
-# Interaction Effects
-rec2 <- rec1 |>
-  step_interact(terms = ~ (all_predictors())^2)
+## Classification/Regression Tree
 
-# Main Effects
-rec3 <- recipe(balance ~ age + education + marital + housing + loan + default, data = banktrain) |>
-  step_normalize(all_numeric_predictors()) |>
-  step_dummy(all_nominal_predictors())
+```{r}
+# Family 1: Regression Tree
+# Create specs
+tree_spec <- decision_tree(
+  cost_complexity = tune(),
+  tree_depth = tune(),
+  min_n = 10
+) %>%
+  set_engine("rpart") %>%
+  set_mode("regression")
 
-# Interaction Effects
-rec4 <- rec3 |>
-  step_interact(terms = ~ (all_predictors())^2)
+# create Workflow
+tree_wf <- workflow() %>% 
+  add_recipe(bal_recipe) %>% 
+  add_model(tree_spec)
 
-# Set up Linear Regression Model
-lm_spec <- linear_reg() |>
-  set_engine("lm")
-
-# Create Workflows
-wf1 <- workflow() |>
-  add_recipe(rec1) |>
-  add_model(lm_spec)
-
-# Fit using 5-fold Cross-Validation
-set.seed(123)
-
-res1 <- fit_resamples(
-  wf1,
-  resamples = bankfolds,
-  metrics = metric_set(rmse, mae)
+# Create tree tuning grid
+tree_grid <- grid_regular(
+  cost_complexity(range = c(-4, -1)),
+  tree_depth(range = c(2, 10)),
+  levels = 5
 )
 
-# Compare Cross-Validation Results
-collect_metrics(res1)
+reg_metrics <- metric_set(rmse, rsq, mae)
 
+# 5-fold cross-validation
+set.seed(123)
+tree_res <- tune_grid(tree_wf, resamples = cv_folds, grid = tree_grid, metrics = reg_metrics)
+```
 
-# Combined RMSE comparison
-# mlr_results <- bind_rows(
-#   collect_metrics(res1) |> mutate(model = "Model 1"),
-#   collect_metrics(res2) |> mutate(model = "Model 2"),
-#   collect_metrics(res3) |> mutate(model = "Model 3"),
-#   collect_metrics(res4) |> mutate(model = "Model 4")
-# )
-# 
-# mlr_results |>
-#   filter(.metric == "rmse") |>
-#   arrange(mean)
+## Random Forest
+
+```{r}
+# Model 2: Random Forest
+# create specs
+rf_spec <- rand_forest(
+  mtry = tune(),
+  trees = 500,
+  min_n = 10
+) %>%
+  set_engine("ranger") %>%
+  set_mode("regression")
+
+# create workflow
+rf_wf <- workflow() %>% add_recipe(bal_recipe) %>% add_model(rf_spec)
+
+# create forest tuning grid
+rf_grid <- tibble(mtry = 1:4)
+
+reg_metrics <- metric_set(rmse, rsq, mae)
+
+# 5-fold cross-validation
+set.seed(123)
+rf_res <- tune_grid(rf_wf,   resamples = cv_folds, grid = rf_grid,   metrics = reg_metrics)
+```
+
+## Select Best Model
+
+```{r}
+# Select Best Model from Each Family 
+best_tree_params <- select_best(tree_res, metric = "rmse")
+best_rf_params   <- select_best(rf_res,   metric = "rmse")
+
+# Fit Best Models to Full Training Set & Evaluate on Test Set
+  final_tree_fit <- finalize_workflow(tree_wf, best_tree_params) %>%
+  last_fit(data_split, metrics = reg_metrics)
+
+final_rf_fit <- finalize_workflow(rf_wf, best_rf_params) %>%
+  last_fit(data_split, metrics = reg_metrics)
+
+# Compare both models on the 30% test set
+test_comparison <- bind_rows(
+  collect_metrics(final_tree_fit) %>% mutate(model = "Regression Tree"),
+  collect_metrics(final_rf_fit)   %>% mutate(model = "Random Forest")
+) %>%
+  select(model, .metric, .estimate) %>%
+  pivot_wider(names_from = .metric, values_from = .estimate)
+
+print(test_comparison)
+
+# Select Overall winner and fit 
+winner_name <- test_comparison %>%
+  slice_min(rmse, n = 1) %>%
+  pull(model)
+
+# conditional statement for winning workflow
+winning_workflow <- if (winner_name == "Random Forest") {
+  finalize_workflow(rf_wf, best_rf_params)
+} else {
+  finalize_workflow(tree_wf, best_tree_params)
+}
+
+# Fit the winning workflow on bank_data
+set.seed(999)
+final_api_model <- fit(winning_workflow, data = bank_data)
+
+# save for API
+bundled_model <- bundle(final_api_model)
+saveRDS(bundled_model, "final_balance_model.rds")
 ```
