@@ -10,7 +10,7 @@ RUN apt-get update -qq && apt-get install -y --no-install-recommends \
     
     
 # install plumber, GGally
-RUN R -e "install.packages(c('tidymodels', 'bundle', 'dplyr', 'ranger', 'rpart'), repos = 'https://r-project.org')"
+RUN R -e "install.packages(c('tidymodels', 'bundle', 'dplyr', 'ranger', 'rpart'))"
 
 # Set the working directory inside the container
 WORKDIR /app
