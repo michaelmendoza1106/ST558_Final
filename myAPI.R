@@ -53,7 +53,7 @@ list(
 #* Return author and project site information
 #* @get /info
 function() {
-  list(
+list(
     name = "Michael Mendoza",
     github_pages_url = "https://github.com/michaelmendoza1106/ST558_Final"
   )
@@ -61,7 +61,7 @@ function() {
 
 # EXAMPLE CODE
 # library(plumber)
-# pr("plumber.R") %>% pr_run(port = 8000)
+# pr("myAPI.R") %>% pr_run(port = 8000)
 
 # Example 1: Using all default values
 # httr::GET("http://127.0.0") %>% httr::content()
