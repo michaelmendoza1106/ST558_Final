@@ -8,3 +8,54 @@ bank_data <- readRDS("combined.bankdata.rds") |>
   mutate(across(c(job, marital, education), as.factor))
 
 final_model <- unbundle(readRDS("final_balance_model.rds"))
+
+
+get_mode <- function(x) {
+  ux <- unique(na.omit(x))
+  as.character(ux[which.max(tabulate(match(x, ux)))])
+}
+
+default_age       <- round(mean(bank_data$age, na.rm = TRUE), 1)
+default_job       <- get_mode(bank_data$Job)
+default_marital   <- get_mode(bank_data$marital)
+default_education <- get_mode(bank_data$education)
+
+#* @apiTitle Bank Balance Prediction API
+#* @apiDescription API for predicting customer account Balance from demographic predictors.
+
+#* Predict customer account Balance
+#* @param age:numeric Customer age in years
+#* @param Job:character Customer job category
+#* @param marital:character Marital status
+#* @param education:character Education level
+#* @get /pred
+function(age = default_age,
+         Job = default_job,
+         marital = default_marital,
+         education = default_education) {
+  
+  # Build a 1-row tibble
+  new_obs <- tibble(
+    age       = as.numeric(age),
+    Job       = factor(Job, levels = levels(bank_data$Job)),
+    marital   = factor(marital, levels = levels(bank_data$marital)),
+    education = factor(education, levels = levels(bank_data$education))
+  )
+
+# Generate prediction
+pred <- predict(final_model, new_data = new_obs)
+
+list(
+  inputs_used = new_obs,
+  predicted_Balance = round(pred$.pred, 2)
+)
+}
+
+#* Return author and project site information
+#* @get /info
+function() {
+  list(
+    name = "Michael Mendoza",
+    github_pages_url = "https://michaelmendoza1106.github.io/ST558_Final/Final.html"
+  )
+}
