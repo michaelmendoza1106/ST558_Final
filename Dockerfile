@@ -8,9 +8,6 @@ RUN apt-get update -qq && apt-get install -y libssl-dev libcurl4-gnutls-dev libp
 # install plumber, GGally
 RUN R -e "install.packages(c('tidymodels', 'bundle', 'dplyr', 'ranger', 'rpart'))"
 
-# Set the working directory inside the container
-WORKDIR /app
-
 # Copy API script, dataset, and bundled model into the container
 COPY myAPI.R myAPI.R
 COPY combined.bankdata.rds combined.bankdata.rds
