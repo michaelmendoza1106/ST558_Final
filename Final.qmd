@@ -25,7 +25,7 @@ bank_data <- readRDS("combined.bankdata.rds") |>
 
 ## Introduction
 
-The follwoing is an investigate analysis of various interactive platform to explore banking datasets. Users can dynamically subset data fields, filter across multi-variate continuous boundaries, and isolate key categorical factors such as marital status and education attainment. data was taken from the following URL link. both the test and train csv files were called, and merged together in order to create the output. Link: <https://www.kaggle.com/datasets/prakharrathi25/banking-dataset-marketing-targets>
+The following is an investigate analysis of how to best model client balance relative to various demographic information, using Regression Tree models and Random Forest models. The best model will be selected based on RMSE result. the best model will then be used to create an API for predicting customer account Balance from demographic predictors. The data was taken from the following URL link. both the test and train csv files were called, and merged together in order to create the output. Link: [https://www.kaggle.com/datasets/prakharrathi25/banking-dataset-marketing-targets](#0){.uri}
 
 ## Create Splits and Recipe
 
@@ -49,6 +49,10 @@ bal_recipe <- recipe(balance ~ age + job + marital + education, data = train_dat
 ```
 
 ## Classification/Regression Tree
+
+Classification and regression trees are non-parametric machine learning models that predict an y outcome by repeatedly splitting data into smaller subsets. It essentially is made up of a hierarchy of decision, where the root node contains all training observations before any splits occur, follow by a series of decision nodes the create branches until terminal nodes are reached (nods with no child splits). This node generating process occurs by recursive partitioning, choosing the best split until splitting is complete. Once this is completed, Each leaf node assigns a single prediction to any new observation that lands there.
+
+the benefits of using these models is that they have High interpret-ability. Decision rules are intuitive to read, visualize, and explain without requiring strong parametric assumptions. these models are also proficient at capturing non-linearity and interactions. The threshold effects and higher-order predictor interactions automatically. That said, these models also have drawbacks. for starters, these models tend to have High variance, as small changes in the training sample can change split choices and tree structure.
 
 ```{r}
 # Family 1: Regression Tree
@@ -81,6 +85,10 @@ tree_res <- tune_grid(tree_wf, resamples = cv_folds, grid = tree_grid, metrics =
 ```
 
 ## Random Forest
+
+Random Forest models are an ensemble machine learning model that combines many individual decision trees to make more accurate and stable predictions for classification and regression. These models aggregate predictions across an entire "forest" of diverse trees. This process is done by first creating Multiple bootstrap data sets by sampling rows randomly with replacement from the original training data. Then while each tree grows via node splits, the model considers a random subset of predictors rather than all features at once, allowing for trees to capture detailed patterns. then for new data, every tree produces a prediction with Classification models using majority vote across trees and regressions averaging the predictions.
+
+Once again, this model comes with a set of pros and cons. Because each bootstrap sample leaves a portion of the raining rows out, these "out-of-bag" observations can be passed through the trees to test themselves. These models tend to have lower variance due to their averaging/voting across the de-correlated trees. these models can capture complex, non-linear relationships and interactions as well. However, these models tend to have higher computational costs and lower interpret ability.
 
 ```{r}
 # Model 2: Random Forest
